@@ -1,0 +1,1956 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pedido CD Sorveteria</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Grade A4 de 4 blocos espelhando a planilha original */
+    .a4-sheet {
+      background: #05070b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px;
+      width: 100%;
+      min-width: 780px;
+    }
+
+    .a4-sheet.a4-light {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+
+    .a4-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      align-items: start;
+    }
+
+    .a4-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 8.5px;
+      line-height: 1.18;
+    }
+
+    .a4-table th,
+    .a4-table td {
+      border: 1px solid #334155;
+      padding: 2px 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .a4-sheet.a4-light .a4-table th,
+    .a4-sheet.a4-light .a4-table td {
+      border-color: #cbd5e1;
+    }
+
+    .a4-head {
+      background: #475569;
+      color: #ffffff;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .a4-sheet.a4-light .a4-head {
+      background: #1e293b;
+      color: #ffffff;
+    }
+
+    .a4-col-cod {
+      width: 34px;
+      text-align: center;
+      font-weight: 700;
+    }
+
+    .a4-col-qtd {
+      width: 30px;
+      text-align: center;
+      font-weight: 800;
+    }
+
+    .a4-has-qty {
+      background: rgba(16, 185, 129, 0.22);
+    }
+
+    .a4-sheet.a4-light .a4-has-qty {
+      background: #d1fae5;
+    }
+
+    #print-only-root {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 6mm;
+      }
+
+      body {
+        background: #ffffff !important;
+      }
+
+      #app,
+      #toast-container {
+        display: none !important;
+      }
+
+      #print-only-root {
+        display: block !important;
+      }
+
+      .a4-sheet {
+        min-width: 0 !important;
+        border-radius: 0 !important;
+        border: none !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <div id="app"></div>
+  <div id="print-only-root"></div>
+  <div id="toast-container" class="fixed top-3 left-1/2 -translate-x-1/2 z-[70] w-[92%] max-w-md pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURAÇÃO DO CD E CONTAS DEMO
+    // =========================================================================
+    const CD_WHATSAPP_NUMBER = '5519974234655';
+    const CD_WHATSAPP_DISPLAY = '+55 19 97423-4655';
+
+    // Protótipo front-end: em produção, valide login/senha no servidor (ex.: Apps Script / API).
+    const DEMO_ACCOUNTS = {
+      LOJA1: { pass: '1234', label: 'LOJA1', name: 'LOJA1' },
+      LOJA2: { pass: '1234', label: 'LOJA2', name: 'LOJA2' },
+      LOJA3: { pass: '1234', label: 'LOJA3', name: 'LOJA3' }
+    };
+
+    const MASTER_LOGIN = 'BEMBOLADO';
+    const MASTER_ACCOUNT = { pass: 'Sorvetes10', label: MASTER_LOGIN, name: MASTER_LOGIN };
+
+    const STORAGE_SESSION_KEY = 'cd_sorveteria_session_v1';
+    const STORAGE_ACCOUNTS_KEY = 'cd_sorveteria_accounts_v1';
+    const STORAGE_EXTRA_ITEMS_KEY = 'cd_sorveteria_extra_items_v1';
+    const STORAGE_HISTORY_PREFIX = 'cd_sorveteria_history_v1_';
+    const STORAGE_DRAFT_PREFIX = 'cd_sorveteria_draft_v1_';
+
+    // =========================================================================
+    // CATÁLOGO BASE (4 COLUNAS DA PLANILHA ORIGINAL)
+    // =========================================================================
+    const RAW_COLUMNS = [
+      [
+        {
+          category: 'POTE 1,1 LITROS',
+          items: [
+            ['100', 'ABAC.VINHO(SORBET)'],
+            ['101', 'ABACAXI C/ CAR.'],
+            ['102', 'ABOBORA C/ COCO'],
+            ['103', 'AMEIXA'],
+            ['104', 'BOMBOM CROCANTE'],
+            ['105', 'BRIGADEIRO'],
+            ['107', 'CAFÉ MOKA'],
+            ['106', 'CEREJA'],
+            ['108', 'CHOCOLATE'],
+            ['109', 'CHOCOLATE BELGA'],
+            ['110', 'CHOCOLATE BRANCO'],
+            ['111', 'CHOCOLATE SUÍÇO'],
+            ['112', 'CREME'],
+            ['127', 'FLOCOMENTA'],
+            ['128', 'FLOCOS'],
+            ['113', 'LEITE CONDENSADO'],
+            ['129', 'LEITE DE COCO'],
+            ['133', 'LEITINHO TRUFADO'],
+            ['130', 'L.SUÍÇA (SHERBET)'],
+            ['114', 'MAMÃO'],
+            ['137', 'MOUSSE MORANGO'],
+            ['115', 'MILHO VERDE'],
+            ['116', 'MORANGO'],
+            ['132', 'MORANGO (SORBET)'],
+            ['117', 'MOUSSE DE AMORA'],
+            ['118', 'MOUSSE DE UVA'],
+            ['119', 'NAPOLITANO'],
+            ['120', 'NOZES'],
+            ['131', 'PASSAS AO RUM'],
+            ['121', 'PAVE'],
+            ['122', 'PISTACHE'],
+            ['123', 'SENSAÇÃO'],
+            ['124', 'TOP MORANGO'],
+            ['125', 'OVOMALTINE'],
+            ['126', 'TRUFA BOM. ROCHER'],
+            ['138', 'UNICÓRNIO'],
+            ['139', 'MOUSSE MARACUJA'],
+            ['121', 'DOCE DE LEITE'],
+            ['141', 'BANANA C/ NUTELLA'],
+            ['142', 'SORBET ABACAXI'],
+            ['143', 'SORBET LIMÃO'],
+            ['144', 'SORBET MARACUJÁ']
+          ]
+        },
+        {
+          category: 'POTE 2,0 LT',
+          items: [
+            ['196', 'ABACAXI'],
+            ['190', 'CHOCOLATE'],
+            ['191', 'CREME'],
+            ['192', 'FLOCOS'],
+            ['193', 'MORANGO'],
+            ['194', 'NAPOLITANO'],
+            ['195', 'TR. DE BOM. ROCHER'],
+            ['197', 'PANETONE TRUFADO'],
+            ['189', 'OVOMALTINE']
+          ]
+        }
+      ],
+      [
+        {
+          category: 'CAIXA PICOLÉ',
+          items: [
+            ['201+', 'ABACAXI'],
+            ['202+', 'AÇAÍ'],
+            ['203+', 'AMENDOIM'],
+            ['204+', 'BANANA'],
+            ['226+', 'CAFÉ MOKA'],
+            ['223+', 'CALDO DE CANA C/ LIM.'],
+            ['205+', 'CHOCOLATE'],
+            ['206+', 'COCO BRANCO'],
+            ['207+', 'COCO QUEIMADO'],
+            ['208+', 'DOCE DE LEITE'],
+            ['209+', 'GOIABA'],
+            ['210+', 'GROSELHA'],
+            ['213+', 'LEITE COND.'],
+            ['214+', 'LIMÃO'],
+            ['215+', 'LIMÃO SUÍÇO'],
+            ['216+', 'MAMÃO'],
+            ['217+', 'MANGA'],
+            ['218+', 'MARACUJÁ'],
+            ['219+', 'MILHO VERDE'],
+            ['220+', 'MORANGO'],
+            ['221+', 'NATA'],
+            ['225+', 'OVOMALTINE'],
+            ['224+', 'PAMONHA XV'],
+            ['211+', 'PINTA LINGUA'],
+            ['222+', 'UVA']
+          ]
+        },
+        {
+          category: 'SKIMOS',
+          items: [
+            ['250+', 'CHOCOCO'],
+            ['251+', 'SENSAÇÃO'],
+            ['252+', 'SKIMO'],
+            ['253+', 'SKIMO MARACUJÁ']
+          ]
+        },
+        {
+          category: 'STECCO',
+          items: [
+            ['641+', 'CLASSIC'],
+            ['640+', 'BELGA'],
+            ['642+', 'PISTACHE'],
+            ['643+', 'WHITE']
+          ]
+        },
+        {
+          category: 'PALETAS',
+          items: [
+            ['272+', 'CHOCOLATE'],
+            ['273+', 'DOCE LEITE'],
+            ['274+', 'LEITE NINHO'],
+            ['275+', 'MORANGO']
+          ]
+        }
+      ],
+      [
+        {
+          category: 'CAIXA 5 LITROS',
+          items: [
+            ['009', 'ABACAXI-SORBET'],
+            ['002', 'ABACAXI C/ POLPA'],
+            ['011', 'ABOBORA C/ COCO'],
+            ['003', 'AFRICANO'],
+            ['004', 'AMEIXA'],
+            ['007', 'BANANA C/ NUTELLA'],
+            ['008', 'BANOFE'],
+            ['012', 'BEIJINHO'],
+            ['013', 'BLUE ICE'],
+            ['015', 'BOMBOM CROCANTE'],
+            ['016', 'BRIGADEIRO'],
+            ['006', 'CAFÉ MOKA'],
+            ['018', 'CEREJA'],
+            ['020', 'CHOCOLATE'],
+            ['057', 'CHOCOLATE BELGA'],
+            ['021', 'CHOCOLATE BRANCO'],
+            ['022', 'CHOCOLATE SUÍÇO'],
+            ['024', 'COCO BRANCO'],
+            ['026', 'CREME'],
+            ['027', 'DOCE DE LEITE'],
+            ['028', 'FLOCOMENTA'],
+            ['058', 'FLOCOS'],
+            ['029', 'FLORESTA N.'],
+            ['030', 'LEITE CONDENSADO'],
+            ['059', 'LEITINHO TRUFADO'],
+            ['050', 'LIMÃO SORBET'],
+            ['063', 'LIM. SUÍÇA'],
+            ['032', 'MAMÃO PAPAIA'],
+            ['051', 'MARACUJÁ SORBET'],
+            ['034', 'MILHO VERDE'],
+            ['035', 'MORANGO'],
+            ['010', 'MORANGO SORBET'],
+            ['060', 'MOUSSE AMORA'],
+            ['061', 'MOUSSE MARACUJÁ'],
+            ['037', 'MOUSSE UVA'],
+            ['038', 'NAPOLITANO'],
+            ['062', 'NOZES'],
+            ['069', 'NUTELLA'],
+            ['040', 'OVOMALTINE'],
+            ['043', 'PASSAS RUM'],
+            ['045', 'PISTACHE'],
+            ['071', 'PRESTIGIO'],
+            ['047', 'SENSAÇÃO'],
+            ['055', 'TRUFA BOM. ROCHE'],
+            ['019', 'UNICÓRNIO'],
+            ['025', 'PANETONE TRUFADO'],
+            ['033', 'PAMONHA'],
+            ['064', 'ABACAXI AO VINHO'],
+            ['041', 'STITCH']
+          ]
+        }
+      ],
+      [
+        {
+          category: 'AÇAÍ CX 5 L.',
+          items: [
+            ['610', 'TRADICIONAL'],
+            ['613', 'C/BANANA'],
+            ['611', 'C/MORANGO']
+          ]
+        },
+        {
+          category: 'AÇAÍ POTE 1.1L.',
+          items: [
+            ['620', 'TRADICIONAL'],
+            ['623', 'C/BANANA'],
+            ['622', 'C/MORANGO']
+          ]
+        },
+        {
+          category: 'PICOLÉS DIET',
+          items: [
+            ['261+', 'CHOCOLATE'],
+            ['262+', 'COCO BRANCO'],
+            ['263+', 'LEITE COND.'],
+            ['264+', 'MORANGO']
+          ]
+        },
+        {
+          category: 'DIET 1 LITRO',
+          items: [
+            ['145', 'LETINHO TRUFADO'],
+            ['146', 'FLOCOS'],
+            ['147', 'NOZES']
+          ]
+        },
+        {
+          category: 'DIET 360ML.',
+          items: [
+            ['337', 'BRIGADEIRO'],
+            ['338', 'CHOCOLATE'],
+            ['339', 'FLOCOS'],
+            ['346', 'LEITINHO TRUFADO'],
+            ['347', 'NOZES'],
+            ['348', 'SENSAÇÃO']
+          ]
+        },
+        {
+          category: 'DIET 150ML.',
+          items: [
+            ['352', 'BRIGADEIRO'],
+            ['353', 'CHOCOLATE'],
+            ['354', 'FLOCOS'],
+            ['355', 'LEITINHO TRUFADO'],
+            ['356', 'NOZES'],
+            ['357', 'SENSAÇÃO']
+          ]
+        },
+        {
+          category: 'DIET SUNDAE 250ML',
+          items: [
+            ['358', 'BRIGADEIRO'],
+            ['359', 'CHOCOLATE']
+          ]
+        },
+        {
+          category: 'COPO - SUNDAE',
+          items: [
+            ['343', 'CAFÉ MOKA'],
+            ['342', 'FLOCOS'],
+            ['326', 'MORANGO'],
+            ['327', 'MOUSSE DE AMORA'],
+            ['328', 'MOUSSE MARACUJÁ'],
+            ['341', 'TRUFA BOMBOM'],
+            ['325', 'SABORES / ATACADO'],
+            ['360', 'MOUSSE DE UVA'],
+            ['361', 'LEITINHO TRUFADO'],
+            ['362', 'OVOMALTINE'],
+            ['363', 'LIMONANDA SUÍÇA'],
+            ['364', 'BANANA COM NUTELLA'],
+            ['365', 'UNICÓRNIO']
+          ]
+        }
+      ]
+    ];
+
+    let SHEET_COLUMNS = [];
+    let CATEGORIES = [];
+    let ALL_ITEMS = [];
+
+    // =========================================================================
+    // UTILITÁRIOS DE ARMAZENAMENTO E FORMATAÇÃO
+    // =========================================================================
+    function safeStorageGet(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (err) {
+        return fallback;
+      }
+    }
+
+    function safeStorageSet(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (err) {
+        // Ignora indisponibilidade de storage em contextos restritos
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeText(value) {
+      return String(value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function formatDateTime(date = new Date()) {
+      const dd = String(date.getDate()).padStart(2, '0');
+      const mm = String(date.getMonth() + 1).padStart(2, '0');
+      const yyyy = date.getFullYear();
+      const hh = String(date.getHours()).padStart(2, '0');
+      const min = String(date.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+    }
+
+    function buildA4Filename(storeCode, date = new Date()) {
+      const yyyy = date.getFullYear();
+      const mm = String(date.getMonth() + 1).padStart(2, '0');
+      const dd = String(date.getDate()).padStart(2, '0');
+      const hh = String(date.getHours()).padStart(2, '0');
+      const min = String(date.getMinutes()).padStart(2, '0');
+      return `pedido-${storeCode}-${yyyy}-${mm}-${dd}-${hh}${min}.png`;
+    }
+
+    function buildQuantitiesSignature(qtyMap) {
+      return Object.entries(qtyMap || {})
+        .filter(([, q]) => Number(q) > 0)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([id, q]) => `${id}:${Number(q)}`)
+        .join('|');
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const box = document.createElement('div');
+      box.className = 'rounded-2xl border border-emerald-500/40 bg-slate-900/95 px-4 py-3 text-xs font-bold text-emerald-200 shadow-xl text-center';
+      box.textContent = message;
+      container.innerHTML = '';
+      container.appendChild(box);
+      window.setTimeout(() => {
+        if (box.parentNode === container) {
+          container.removeChild(box);
+        }
+      }, 3200);
+    }
+
+    // =========================================================================
+    // CONTAS E CATÁLOGO DINÂMICO (BASE + CADASTROS DO MESTRE)
+    // =========================================================================
+    function getAllAccounts() {
+      const extra = safeStorageGet(STORAGE_ACCOUNTS_KEY, {});
+      const merged = { ...DEMO_ACCOUNTS };
+      merged[MASTER_LOGIN] = { ...MASTER_ACCOUNT, name: MASTER_LOGIN };
+      if (extra && typeof extra === 'object') {
+        for (const [key, val] of Object.entries(extra)) {
+          if (val && typeof val.pass === 'string' && val.pass.length > 0) {
+            const code = String(key).trim().toUpperCase();
+            const displayName = String(val.name || val.label || code).trim().toUpperCase();
+            if (code) {
+              merged[code] = { pass: val.pass, label: code, name: displayName || code };
+            }
+          }
+        }
+      }
+      return merged;
+    }
+
+    function getStoreDisplayName(storeCode) {
+      const code = String(storeCode || '').trim().toUpperCase();
+      if (!code) return '';
+      const account = getAllAccounts()[code];
+      const name = String(account?.name || code).trim().toUpperCase();
+      return name && name !== code ? `${code} — ${name}` : code;
+    }
+
+    function getExtraItems() {
+      const list = safeStorageGet(STORAGE_EXTRA_ITEMS_KEY, []);
+      return Array.isArray(list) ? list : [];
+    }
+
+    function rebuildCatalog() {
+      const extras = getExtraItems();
+      const seenIds = new Map();
+
+      SHEET_COLUMNS = RAW_COLUMNS.map((colSections, colIdx) =>
+        colSections.map((section) => {
+          const sectionExtras = extras
+            .filter((item) => item && item.category === section.category)
+            .map((item) => [String(item.code || '').trim(), String(item.name || '').trim().toUpperCase()]);
+
+          const combined = [...section.items, ...sectionExtras];
+          return {
+            colIdx,
+            category: section.category,
+            items: combined.map(([code, name]) => {
+              const baseKey = `${section.category}__${code}`;
+              const count = (seenIds.get(baseKey) || 0) + 1;
+              seenIds.set(baseKey, count);
+              const id = count === 1 ? baseKey : `${baseKey}__${count}`;
+              return {
+                id,
+                colIdx,
+                category: section.category,
+                code,
+                name
+              };
+            })
+          };
+        })
+      );
+
+      CATEGORIES = SHEET_COLUMNS.flat().map((section) => section.category);
+      ALL_ITEMS = SHEET_COLUMNS.flatMap((col) => col.flatMap((section) => section.items));
+    }
+
+    rebuildCatalog();
+
+    // =========================================================================
+    // ESTADO GLOBAL DA APLICAÇÃO
+    // =========================================================================
+    const state = {
+      store: null,
+      activeCategory: CATEGORIES[0] || 'POTE 1,1 LITROS',
+      search: '',
+      onlySelected: false,
+      quantities: {},
+      showA4Modal: false,
+      a4Theme: 'dark',
+      a4PreviewSnapshot: null,
+      showHistoryModal: false,
+      showClearConfirm: false,
+      showSendConfirm: false,
+      pendingSendFromSnapshot: false,
+      showMasterModal: false,
+      loginError: ''
+    };
+
+    function isMasterUser() {
+      return state.store === MASTER_LOGIN;
+    }
+
+    function loadStoreDraft(storeCode) {
+      const draft = safeStorageGet(`${STORAGE_DRAFT_PREFIX}${storeCode}`, {});
+      return draft && typeof draft === 'object' ? draft : {};
+    }
+
+    function saveStoreDraft() {
+      if (!state.store) return;
+      safeStorageSet(`${STORAGE_DRAFT_PREFIX}${state.store}`, state.quantities);
+    }
+
+    function loadStoreHistory(storeCode) {
+      const list = safeStorageGet(`${STORAGE_HISTORY_PREFIX}${storeCode}`, []);
+      return Array.isArray(list) ? list : [];
+    }
+
+    function saveStoreHistory(storeCode, list) {
+      safeStorageSet(`${STORAGE_HISTORY_PREFIX}${storeCode}`, list.slice(0, 30));
+    }
+
+    function computeTotals(qtyMap = state.quantities) {
+      let skuCount = 0;
+      let unitCount = 0;
+      for (const item of ALL_ITEMS) {
+        const q = Math.max(0, parseInt(qtyMap[item.id] || 0, 10) || 0);
+        if (q > 0) {
+          skuCount += 1;
+          unitCount += q;
+        }
+      }
+      return { skuCount, unitCount };
+    }
+
+    function setItemQuantity(itemId, rawValue) {
+      const parsed = Math.max(0, Math.min(999, parseInt(rawValue, 10) || 0));
+      if (parsed === 0) {
+        delete state.quantities[itemId];
+      } else {
+        state.quantities[itemId] = parsed;
+      }
+      saveStoreDraft();
+      renderApp();
+    }
+
+    function stepItemQuantity(itemId, delta) {
+      const current = parseInt(state.quantities[itemId] || 0, 10) || 0;
+      setItemQuantity(itemId, current + delta);
+    }
+
+    function clearCurrentOrder() {
+      state.quantities = {};
+      saveStoreDraft();
+      state.showClearConfirm = false;
+      renderApp();
+    }
+
+    function getActiveA4Context(fromSnapshot = false) {
+      if (fromSnapshot && state.a4PreviewSnapshot) {
+        const snapCode = state.a4PreviewSnapshot.store || state.store;
+        return {
+          isSnapshot: true,
+          storeCode: snapCode,
+          storeDisplay: state.a4PreviewSnapshot.storeDisplay || getStoreDisplayName(snapCode),
+          qtyMap: state.a4PreviewSnapshot.quantities || {},
+          dateLabel: state.a4PreviewSnapshot.formattedDate || formatDateTime()
+        };
+      }
+      return {
+        isSnapshot: false,
+        storeCode: state.store,
+        storeDisplay: getStoreDisplayName(state.store),
+        qtyMap: state.quantities,
+        dateLabel: formatDateTime()
+      };
+    }
+
+    // =========================================================================
+    // FOLHA A4 (HTML PARA PRÉVIA/IMPRESSÃO + CANVAS PNG PARA ENVIO)
+    // =========================================================================
+    function buildA4SheetHtml(storeDisplay, qtyMap, dateLabel) {
+      const totals = computeTotals(qtyMap);
+      const themeClass = state.a4Theme === 'light' ? 'a4-light' : '';
+
+      const columnsHtml = SHEET_COLUMNS.map((colSections) => {
+        const rowsHtml = colSections
+          .map((section) => {
+            const header = `
+              <tr>
+                <th class="a4-head a4-col-cod">COD</th>
+                <th class="a4-head text-left">${escapeHtml(section.category)}</th>
+                <th class="a4-head a4-col-qtd">QTD</th>
+              </tr>
+            `;
+            const items = section.items
+              .map((item) => {
+                const q = Math.max(0, parseInt(qtyMap[item.id] || 0, 10) || 0);
+                const rowClass = q > 0 ? 'a4-has-qty' : '';
+                return `
+                  <tr class="${rowClass}">
+                    <td class="a4-col-cod">${escapeHtml(item.code)}</td>
+                    <td title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</td>
+                    <td class="a4-col-qtd">${q > 0 ? q : ''}</td>
+                  </tr>
+                `;
+              })
+              .join('');
+            return header + items;
+          })
+          .join('');
+
+        return `<table class="a4-table"><tbody>${rowsHtml}</tbody></table>`;
+      }).join('');
+
+      return `
+        <div class="a4-sheet ${themeClass}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:9px;font-weight:800;">
+            <span>LOJA: ${escapeHtml(storeDisplay || '')}</span>
+            <span>${escapeHtml(dateLabel)} • ${totals.skuCount} item(ns) • ${totals.unitCount} un.</span>
+          </div>
+          <div class="a4-grid-4">${columnsHtml}</div>
+          <div style="margin-top:4px;padding-top:3px;border-top:1px solid #475569;font-size:9px;font-weight:800;">
+            LOJA: ${escapeHtml(storeDisplay || '')}
+          </div>
+        </div>
+      `;
+    }
+
+    function syncPrintRoot() {
+      const printRoot = document.getElementById('print-only-root');
+      if (!printRoot || !state.store) return;
+      const ctxInfo = getActiveA4Context(Boolean(state.a4PreviewSnapshot));
+      printRoot.innerHTML = buildA4SheetHtml(ctxInfo.storeDisplay, ctxInfo.qtyMap, ctxInfo.dateLabel);
+    }
+
+    function triggerPrintA4(fromSnapshot = false) {
+      const ctxInfo = getActiveA4Context(fromSnapshot);
+      const printRoot = document.getElementById('print-only-root');
+      if (printRoot) {
+        printRoot.innerHTML = buildA4SheetHtml(ctxInfo.storeDisplay, ctxInfo.qtyMap, ctxInfo.dateLabel);
+      }
+      window.print();
+    }
+
+    function renderA4ToCanvas(storeDisplay, qtyMap, dateLabel) {
+      const isLight = state.a4Theme === 'light';
+      const palette = isLight
+        ? {
+            bg: '#ffffff',
+            text: '#0f172a',
+            border: '#cbd5e1',
+            headBg: '#1e293b',
+            headText: '#ffffff',
+            qtyBg: '#d1fae5'
+          }
+        : {
+            bg: '#05070b',
+            text: '#f8fafc',
+            border: '#334155',
+            headBg: '#475569',
+            headText: '#ffffff',
+            qtyBg: 'rgba(16, 185, 129, 0.25)'
+          };
+
+      const colSpecs = SHEET_COLUMNS.map((colSections) => {
+        const rows = [];
+        colSections.forEach((section) => {
+          rows.push({ type: 'head', title: section.category });
+          section.items.forEach((item) => {
+            const q = Math.max(0, parseInt(qtyMap[item.id] || 0, 10) || 0);
+            rows.push({ type: 'item', code: item.code, name: item.name, qty: q });
+          });
+        });
+        return rows;
+      });
+
+      const width = 1240;
+      const height = 1754;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = palette.bg;
+      ctx.fillRect(0, 0, width, height);
+
+      const totals = computeTotals(qtyMap);
+      const padX = 24;
+      const topBarH = 52;
+
+      ctx.fillStyle = palette.text;
+      ctx.font = '800 20px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(`LOJA: ${storeDisplay || ''}`, padX, 26, width * 0.58);
+
+      ctx.textAlign = 'right';
+      ctx.font = '700 16px Inter, system-ui, sans-serif';
+      ctx.fillText(
+        `${dateLabel}  •  ${totals.skuCount} item(ns)  •  ${totals.unitCount} un.`,
+        width - padX,
+        26
+      );
+
+      const gap = 8;
+      const colW = (width - padX * 2 - gap * 3) / 4;
+      const maxRows = Math.max(...colSpecs.map((r) => r.length), 1);
+      const footerH = 34;
+      const rowH = Math.min(26, Math.floor((height - topBarH - footerH - 18) / maxRows));
+      const codW = 52;
+      const qtdW = 46;
+      const nameW = colW - codW - qtdW;
+      let maxBottomY = topBarH;
+
+      colSpecs.forEach((rows, colIdx) => {
+        const x = padX + colIdx * (colW + gap);
+        let y = topBarH;
+
+        rows.forEach((row) => {
+          if (row.type === 'head') {
+            ctx.fillStyle = palette.headBg;
+            ctx.fillRect(x, y, colW, rowH);
+          } else if (row.qty > 0) {
+            ctx.fillStyle = palette.qtyBg;
+            ctx.fillRect(x, y, colW, rowH);
+          }
+
+          ctx.strokeStyle = palette.border;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, codW, rowH);
+          ctx.strokeRect(x + codW, y, nameW, rowH);
+          ctx.strokeRect(x + codW + nameW, y, qtdW, rowH);
+
+          const cy = y + rowH / 2;
+          if (row.type === 'head') {
+            ctx.fillStyle = palette.headText;
+            ctx.font = '800 11px Inter, system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('COD', x + codW / 2, cy);
+            ctx.textAlign = 'left';
+            ctx.fillText(row.title, x + codW + 5, cy, nameW - 8);
+            ctx.textAlign = 'center';
+            ctx.fillText('QTD', x + codW + nameW + qtdW / 2, cy);
+          } else {
+            ctx.fillStyle = palette.text;
+            ctx.font = '700 11px Inter, system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(row.code, x + codW / 2, cy, codW - 4);
+            ctx.font = '600 11px Inter, system-ui, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(row.name, x + codW + 5, cy, nameW - 8);
+            if (row.qty > 0) {
+              ctx.font = '800 12px Inter, system-ui, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText(String(row.qty), x + codW + nameW + qtdW / 2, cy, qtdW - 4);
+            }
+          }
+
+          y += rowH;
+        });
+
+        if (y > maxBottomY) {
+          maxBottomY = y;
+        }
+      });
+
+      const footerY = Math.min(height - 18, maxBottomY + 20);
+      ctx.fillStyle = palette.text;
+      ctx.font = '800 18px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`LOJA: ${storeDisplay || ''}`, padX, footerY, width - padX * 2);
+
+      return canvas;
+    }
+
+    function canvasToPngBlob(canvas) {
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), 'image/png');
+      });
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    function recordOrderInHistory(channel) {
+      const totals = computeTotals(state.quantities);
+      if (totals.skuCount === 0) return null;
+
+      const currentSig = buildQuantitiesSignature(state.quantities);
+      const history = loadStoreHistory(state.store);
+      const latest = history[0];
+      if (latest && buildQuantitiesSignature(latest.quantities) === currentSig) {
+        return latest;
+      }
+
+      const now = new Date();
+      const entry = {
+        id: `ped_${now.getTime()}`,
+        store: state.store,
+        storeDisplay: getStoreDisplayName(state.store),
+        createdAt: now.toISOString(),
+        formattedDate: formatDateTime(now),
+        channel,
+        skuCount: totals.skuCount,
+        unitCount: totals.unitCount,
+        quantities: { ...state.quantities }
+      };
+
+      saveStoreHistory(state.store, [entry, ...history]);
+      return entry;
+    }
+
+    function openSendConfirmation(fromSnapshot = false) {
+      const ctxInfo = getActiveA4Context(fromSnapshot);
+      const totals = computeTotals(ctxInfo.qtyMap);
+      if (totals.skuCount === 0) {
+        showToast('Adicione pelo menos 1 item antes de enviar.');
+        return;
+      }
+      state.pendingSendFromSnapshot = Boolean(fromSnapshot);
+      state.showSendConfirm = true;
+      renderApp();
+    }
+
+    async function shareA4Png(fromSnapshot = false) {
+      const ctxInfo = getActiveA4Context(fromSnapshot);
+      const totals = computeTotals(ctxInfo.qtyMap);
+      if (totals.skuCount === 0) {
+        showToast('Adicione pelo menos 1 item antes de enviar.');
+        return;
+      }
+
+      if (!ctxInfo.isSnapshot) {
+        recordOrderInHistory('Folha A4 PNG');
+      }
+
+      const canvas = renderA4ToCanvas(ctxInfo.storeDisplay, ctxInfo.qtyMap, ctxInfo.dateLabel);
+      const blob = await canvasToPngBlob(canvas);
+      if (!blob) {
+        showToast('Não foi possível gerar a folha A4.');
+        return;
+      }
+
+      const filename = buildA4Filename(ctxInfo.storeCode);
+      const file = new File([blob], filename, { type: 'image/png' });
+
+      let sharedDirectly = false;
+      const canTryNativeShare =
+        window.isSecureContext &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function';
+
+      if (canTryNativeShare) {
+        try {
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file] });
+            sharedDirectly = true;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            return;
+          }
+          sharedDirectly = false;
+        }
+      }
+
+      if (!ctxInfo.isSnapshot) {
+        state.quantities = {};
+        saveStoreDraft();
+        state.showA4Modal = false;
+        renderApp();
+      }
+
+      if (sharedDirectly) {
+        showToast('Pedido zerado e folha A4 enviada.');
+        return;
+      }
+
+      triggerBlobDownload(blob, filename);
+      const waLink = document.createElement('a');
+      waLink.href = `https://wa.me/${CD_WHATSAPP_NUMBER}`;
+      waLink.target = '_blank';
+      waLink.rel = 'noopener noreferrer';
+      document.body.appendChild(waLink);
+      waLink.click();
+      document.body.removeChild(waLink);
+      showToast(`Pedido zerado. Folha A4 baixada — anexe em ${CD_WHATSAPP_DISPLAY}.`);
+    }
+
+    async function downloadA4Png(fromSnapshot = false) {
+      const ctxInfo = getActiveA4Context(fromSnapshot);
+      const canvas = renderA4ToCanvas(ctxInfo.storeDisplay, ctxInfo.qtyMap, ctxInfo.dateLabel);
+      const blob = await canvasToPngBlob(canvas);
+      if (!blob) {
+        showToast('Não foi possível gerar o PNG.');
+        return;
+      }
+      const filename = buildA4Filename(ctxInfo.storeCode);
+      triggerBlobDownload(blob, filename);
+      showToast('Folha A4 PNG baixada.');
+    }
+
+    // =========================================================================
+    // TELAS E MODAIS
+    // =========================================================================
+    function renderLoginView() {
+      const accountCodes = Object.keys(getAllAccounts()).sort((a, b) =>
+        a === MASTER_LOGIN ? 1 : b === MASTER_LOGIN ? -1 : a.localeCompare(b)
+      );
+
+      const quickButtons = accountCodes
+        .map(
+          (code) => `
+            <button
+              type="button"
+              data-quick-store="${escapeHtml(code)}"
+              class="rounded-2xl border px-3 py-2.5 text-xs font-extrabold ${
+                code === MASTER_LOGIN
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                  : 'border-slate-700 bg-slate-950 text-slate-100 hover:bg-slate-800'
+              }"
+            >
+              ${escapeHtml(code)}
+            </button>
+          `
+        )
+        .join('');
+
+      return `
+        <main class="min-h-screen flex items-center justify-center p-4">
+          <section class="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl space-y-5">
+            <div class="space-y-1">
+              <span class="inline-flex items-center rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1 text-[11px] font-extrabold text-emerald-300">
+                CD WhatsApp • ${CD_WHATSAPP_DISPLAY}
+              </span>
+              <h1 class="text-xl font-extrabold text-white pt-1">Pedido de Sorveteria</h1>
+              <p class="text-xs text-slate-400">
+                Preencha no celular com os códigos originais e envie a folha A4 ao CD.
+              </p>
+            </div>
+
+            <div class="space-y-1.5">
+              <p class="text-[11px] font-bold text-slate-400">Selecionar conta</p>
+              <div class="flex flex-wrap gap-1.5">${quickButtons}</div>
+            </div>
+
+            <form id="login-form" class="space-y-3">
+              <div class="space-y-1">
+                <label for="login-store" class="text-xs font-bold text-slate-300">Loja ou conta</label>
+                <input
+                  id="login-store"
+                  type="text"
+                  autocomplete="username"
+                  placeholder="Digite o login da loja"
+                  class="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm font-bold uppercase text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+
+              <div class="space-y-1">
+                <label for="login-pass" class="text-xs font-bold text-slate-300">Senha</label>
+                <input
+                  id="login-pass"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Digite sua senha"
+                  class="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm font-bold text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+
+              ${
+                state.loginError
+                  ? `<p class="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">${escapeHtml(state.loginError)}</p>`
+                  : ''
+              }
+
+              <button
+                type="submit"
+                class="w-full rounded-2xl bg-emerald-500 hover:bg-emerald-400 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg"
+              >
+                Entrar
+              </button>
+            </form>
+          </section>
+        </main>
+      `;
+    }
+
+    function renderA4Modal() {
+      const ctxInfo = getActiveA4Context(Boolean(state.a4PreviewSnapshot));
+      const sheetHtml = buildA4SheetHtml(ctxInfo.storeDisplay, ctxInfo.qtyMap, ctxInfo.dateLabel);
+
+      return `
+        <div class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col">
+          <div class="border-b border-slate-800 bg-slate-900 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-extrabold text-white">
+                Folha A4 — ${escapeHtml(ctxInfo.storeDisplay)}
+              </p>
+              <p class="text-[11px] text-slate-400">${escapeHtml(ctxInfo.dateLabel)}</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                id="toggle-a4-theme"
+                class="rounded-2xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100"
+              >
+                ${state.a4Theme === 'light' ? 'Fundo escuro' : 'Fundo claro'}
+              </button>
+              <button
+                type="button"
+                id="download-a4-png"
+                class="rounded-2xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100"
+              >
+                Baixar PNG
+              </button>
+              <button
+                type="button"
+                id="print-a4-btn"
+                class="rounded-2xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100"
+              >
+                Imprimir A4
+              </button>
+              <button
+                type="button"
+                id="share-a4-modal"
+                class="rounded-2xl bg-emerald-500 hover:bg-emerald-400 px-3 py-2 text-xs font-extrabold text-slate-950"
+              >
+                Enviar pedido
+              </button>
+              <button
+                type="button"
+                id="close-a4-modal"
+                class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-slate-300"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-auto p-3">
+            ${sheetHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHistoryModal() {
+      const history = loadStoreHistory(state.store);
+      const rows = history.length
+        ? history
+            .map(
+              (entry) => `
+                <div class="rounded-2xl border border-slate-800 bg-slate-950 p-3 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-white">${escapeHtml(entry.formattedDate)}</p>
+                    <p class="text-[11px] text-slate-400">
+                      ${escapeHtml(entry.storeDisplay || getStoreDisplayName(entry.store))} • ${entry.skuCount} item(ns) • ${entry.unitCount} un.
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      data-history-a4="${escapeHtml(entry.id)}"
+                      class="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-100"
+                    >
+                      Folha A4
+                    </button>
+                    <button
+                      type="button"
+                      data-history-reload="${escapeHtml(entry.id)}"
+                      class="rounded-2xl bg-emerald-500/20 border border-emerald-500/40 px-3 py-2 text-xs font-extrabold text-emerald-200"
+                    >
+                      Carregar
+                    </button>
+                  </div>
+                </div>
+              `
+            )
+            .join('')
+        : '<p class="text-xs text-slate-400 text-center py-6">Nenhum pedido registrado neste aparelho.</p>';
+
+      return `
+        <div class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+          <div class="w-full max-w-lg max-h-[85vh] rounded-3xl border border-slate-800 bg-slate-900 flex flex-col overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+              <h2 class="text-sm font-extrabold text-white">Histórico — ${escapeHtml(getStoreDisplayName(state.store))}</h2>
+              <button
+                type="button"
+                id="close-history-modal"
+                class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-300"
+              >
+                Fechar
+              </button>
+            </div>
+            <div class="p-4 overflow-y-auto space-y-2">${rows}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderClearConfirmModal() {
+      return `
+        <div class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="w-full max-w-sm rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+            <h2 class="text-base font-extrabold text-white">Zerar pedido atual?</h2>
+            <p class="text-xs text-slate-300">Todas as quantidades preenchidas agora serão limpas.</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                id="cancel-clear-btn"
+                class="rounded-2xl border border-slate-700 bg-slate-950 py-3 text-xs font-bold text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                id="confirm-clear-btn"
+                class="rounded-2xl bg-rose-500 hover:bg-rose-400 py-3 text-xs font-extrabold text-slate-950"
+              >
+                Zerar
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSendConfirmModal() {
+      return `
+        <div class="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="w-full max-w-sm rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+            <h2 class="text-base font-extrabold text-white">Enviar pedido</h2>
+            <p class="text-xs text-slate-200">Ao confirmar seu pedido será zerado e enviado.</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                id="cancel-send-btn"
+                class="rounded-2xl border border-slate-700 bg-slate-950 py-3 text-xs font-bold text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                id="confirm-send-btn"
+                class="rounded-2xl bg-emerald-500 hover:bg-emerald-400 py-3 text-xs font-extrabold text-slate-950"
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMasterModal() {
+      const accounts = getAllAccounts();
+      const savedAccounts = safeStorageGet(STORAGE_ACCOUNTS_KEY, {});
+      const storeCodes = Object.keys(accounts)
+        .sort((a, b) => (a === MASTER_LOGIN ? -1 : b === MASTER_LOGIN ? 1 : a.localeCompare(b)));
+      const extras = getExtraItems();
+
+      const categoryOptions = CATEGORIES.map(
+        (cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`
+      ).join('');
+
+      const extraRows = extras.length
+        ? extras
+            .map(
+              (item, idx) => `
+                <div class="rounded-2xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-white truncate">
+                      ${escapeHtml(item.code)} • ${escapeHtml(item.name)}
+                    </p>
+                    <p class="text-[11px] text-slate-400">${escapeHtml(item.category)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    data-master-del-item="${idx}"
+                    class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-200"
+                  >
+                    Remover
+                  </button>
+                </div>
+              `
+            )
+            .join('')
+        : '<p class="text-xs text-slate-400">Nenhum produto extra cadastrado.</p>';
+
+      return `
+        <div class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+          <div class="w-full max-w-2xl max-h-[90vh] rounded-3xl border border-slate-800 bg-slate-900 flex flex-col overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h2 class="text-sm font-extrabold text-white">Cadastros (Conta ${MASTER_LOGIN})</h2>
+                <p class="text-[11px] text-slate-400">Salvo apenas neste aparelho (localStorage).</p>
+              </div>
+              <button
+                type="button"
+                id="close-master-modal"
+                class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-300"
+              >
+                Fechar
+              </button>
+            </div>
+
+            <div class="p-4 overflow-y-auto space-y-6">
+              <section class="space-y-2.5">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                  Usuários / Lojas
+                </h3>
+                <form id="master-user-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    id="master-user-code"
+                    type="text"
+                    placeholder="Login (LOJA4)"
+                    class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-bold uppercase text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                  <input
+                    id="master-user-name"
+                    type="text"
+                    placeholder="Nome da loja"
+                    class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-bold uppercase text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                  <input
+                    id="master-user-pass"
+                    type="text"
+                    placeholder="Senha (3+ dígitos)"
+                    class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-bold text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    class="rounded-2xl bg-amber-400 hover:bg-amber-300 px-3 py-2.5 text-xs font-extrabold text-slate-950"
+                  >
+                    Salvar usuário
+                  </button>
+                </form>
+
+                <div class="space-y-1.5">
+                  ${storeCodes
+                    .map((code) => {
+                      const isCustom = Boolean(savedAccounts && savedAccounts[code]);
+                      const canDelete = isCustom && code !== MASTER_LOGIN;
+                      return `
+                        <div class="rounded-2xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-2">
+                          <div class="min-w-0">
+                            <p class="text-xs font-extrabold text-white">${escapeHtml(getStoreDisplayName(code))}</p>
+                            <p class="text-[11px] text-slate-400">
+                              Senha: ${escapeHtml(accounts[code].pass)} • ${isCustom ? 'Personalizado' : 'Padrão demo'}
+                            </p>
+                          </div>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              data-master-fill-user="${escapeHtml(code)}"
+                              class="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-200"
+                            >
+                              Editar
+                            </button>
+                            ${
+                              canDelete
+                                ? `
+                                  <button
+                                    type="button"
+                                    data-master-del-user="${escapeHtml(code)}"
+                                    class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-200"
+                                  >
+                                    Remover
+                                  </button>
+                                `
+                                : ''
+                            }
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              </section>
+
+              <section class="space-y-2.5 pt-3 border-t border-slate-800">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                  Produtos novos
+                </h3>
+                <form id="master-item-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <select
+                    id="master-item-cat"
+                    class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-bold text-white focus:border-emerald-400 focus:outline-none"
+                  >
+                    ${categoryOptions}
+                  </select>
+                  <input
+                    id="master-item-code"
+                    type="text"
+                    placeholder="Código (ex.: 198)"
+                    class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-bold uppercase text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                  />
+                  <input
+                    id="master-item-name"
+                    type="text"
+                    placeholder="Sabor / produto"
+                    class="rounded-2xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-bold uppercase text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    class="rounded-2xl bg-emerald-500 hover:bg-emerald-400 px-3 py-2.5 text-xs font-extrabold text-slate-950"
+                  >
+                    Adicionar
+                  </button>
+                </form>
+
+                <div class="space-y-1.5">${extraRows}</div>
+              </section>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOrderView() {
+      const totals = computeTotals(state.quantities);
+      const qNorm = normalizeText(state.search);
+
+      const visibleItems = ALL_ITEMS.filter((item) => {
+        const qty = parseInt(state.quantities[item.id] || 0, 10) || 0;
+        if (state.onlySelected && qty === 0) return false;
+        if (qNorm) {
+          return normalizeText(item.code).includes(qNorm) || normalizeText(item.name).includes(qNorm);
+        }
+        if (state.onlySelected) return true;
+        return item.category === state.activeCategory;
+      });
+
+      const categoryTabs = CATEGORIES.map((cat) => {
+        const active = !qNorm && !state.onlySelected && state.activeCategory === cat;
+        const catUnits = ALL_ITEMS.reduce((sum, item) => {
+          if (item.category !== cat) return sum;
+          return sum + (parseInt(state.quantities[item.id] || 0, 10) || 0);
+        }, 0);
+
+        return `
+          <button
+            type="button"
+            data-cat="${escapeHtml(cat)}"
+            class="shrink-0 rounded-2xl px-3 py-2 text-xs font-extrabold border ${
+              active
+                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                : 'bg-slate-900 text-slate-200 border-slate-800 hover:bg-slate-800'
+            }"
+          >
+            ${escapeHtml(cat)}${catUnits > 0 ? ` (${catUnits})` : ''}
+          </button>
+        `;
+      }).join('');
+
+      const itemsHtml = visibleItems.length
+        ? visibleItems
+            .map((item) => {
+              const qty = parseInt(state.quantities[item.id] || 0, 10) || 0;
+              return `
+                <div
+                  class="rounded-2xl border px-3 py-2.5 flex items-center justify-between gap-2 ${
+                    qty > 0
+                      ? 'border-emerald-500/50 bg-emerald-500/10'
+                      : 'border-slate-800 bg-slate-900/80'
+                  }"
+                >
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                        ${escapeHtml(item.code)}
+                      </span>
+                      ${
+                        qNorm || state.onlySelected
+                          ? `<span class="text-[10px] font-bold text-slate-400 truncate">${escapeHtml(item.category)}</span>`
+                          : ''
+                      }
+                    </div>
+                    <p class="mt-1 text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.name)}</p>
+                  </div>
+
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      data-step-id="${escapeHtml(item.id)}"
+                      data-step-delta="-1"
+                      aria-label="Diminuir ${escapeHtml(item.name)}"
+                      class="w-10 h-10 rounded-2xl border border-slate-700 bg-slate-950 text-base font-extrabold text-slate-100"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min="0"
+                      max="999"
+                      inputmode="numeric"
+                      data-qty-input="${escapeHtml(item.id)}"
+                      value="${qty > 0 ? qty : ''}"
+                      placeholder="0"
+                      class="w-12 h-10 rounded-2xl border border-slate-700 bg-slate-950 text-center text-sm font-extrabold text-white focus:border-emerald-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      data-step-id="${escapeHtml(item.id)}"
+                      data-step-delta="1"
+                      aria-label="Aumentar ${escapeHtml(item.name)}"
+                      class="w-10 h-10 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-base font-extrabold text-slate-950"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')
+        : `
+          <div class="rounded-3xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-1">
+            <p class="text-sm font-bold text-slate-200">Nenhum item encontrado</p>
+            <p class="text-xs text-slate-400">Limpe a busca ou desative o filtro de preenchidos.</p>
+          </div>
+        `;
+
+      return `
+        <div class="min-h-screen pb-36">
+          <header class="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 backdrop-blur px-3 py-3 space-y-2.5">
+            <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+              <div>
+                <span class="inline-flex items-center rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-2 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                  LOJA: ${escapeHtml(getStoreDisplayName(state.store))}
+                </span>
+                <p class="mt-0.5 text-[11px] text-slate-400">CD WhatsApp: ${CD_WHATSAPP_DISPLAY}</p>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-end gap-1.5">
+                ${
+                  isMasterUser()
+                    ? `
+                      <button
+                        type="button"
+                        id="open-master-btn"
+                        class="rounded-2xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-extrabold text-amber-200"
+                      >
+                        Cadastros
+                      </button>
+                    `
+                    : ''
+                }
+                <button
+                  type="button"
+                  id="open-history-btn"
+                  class="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-100"
+                >
+                  Histórico
+                </button>
+                <button
+                  type="button"
+                  id="logout-btn"
+                  class="rounded-2xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-400"
+                >
+                  Sair
+                </button>
+              </div>
+            </div>
+
+            <div class="max-w-3xl mx-auto flex items-center gap-2">
+              <input
+                id="search-input"
+                type="search"
+                value="${escapeHtml(state.search)}"
+                placeholder="Buscar código (201+, 009) ou sabor..."
+                class="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs font-semibold text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                id="toggle-selected-btn"
+                class="shrink-0 rounded-2xl border px-3 py-2.5 text-xs font-extrabold ${
+                  state.onlySelected
+                    ? 'border-emerald-400 bg-emerald-500 text-slate-950'
+                    : 'border-slate-700 bg-slate-900 text-slate-200'
+                }"
+              >
+                Qtd &gt; 0 (${totals.skuCount})
+              </button>
+            </div>
+
+            <div class="max-w-3xl mx-auto flex gap-1.5 overflow-x-auto pb-0.5">
+              ${categoryTabs}
+            </div>
+          </header>
+
+          <main class="max-w-3xl mx-auto px-3 pt-3 space-y-2">
+            ${itemsHtml}
+          </main>
+
+          <footer class="fixed bottom-0 inset-x-0 z-30 border-t border-slate-800 bg-slate-950/95 backdrop-blur px-3 py-2.5">
+            <div class="max-w-3xl mx-auto space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-300">
+                  ${totals.skuCount} item(ns) • ${totals.unitCount} un.
+                </span>
+                <button
+                  type="button"
+                  id="open-clear-btn"
+                  class="font-bold text-rose-300 disabled:opacity-40"
+                  ${totals.skuCount === 0 ? 'disabled' : ''}
+                >
+                  Zerar lista
+                </button>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  id="open-a4-btn"
+                  class="rounded-2xl border border-slate-700 bg-slate-900 py-3 text-xs font-extrabold text-slate-100"
+                >
+                  Ver folha A4
+                </button>
+                <button
+                  type="button"
+                  id="share-a4-footer"
+                  class="rounded-2xl bg-emerald-500 hover:bg-emerald-400 py-3 text-xs font-extrabold text-slate-950"
+                >
+                  Enviar pedido
+                </button>
+              </div>
+            </div>
+          </footer>
+        </div>
+
+        ${state.showA4Modal ? renderA4Modal() : ''}
+        ${state.showHistoryModal ? renderHistoryModal() : ''}
+        ${state.showClearConfirm ? renderClearConfirmModal() : ''}
+        ${state.showSendConfirm ? renderSendConfirmModal() : ''}
+        ${state.showMasterModal ? renderMasterModal() : ''}
+      `;
+    }
+
+    // =========================================================================
+    // EVENTOS E RENDERIZAÇÃO PRINCIPAL
+    // =========================================================================
+    function bindLoginEvents() {
+      document.querySelectorAll('[data-quick-store]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const code = btn.getAttribute('data-quick-store') || '';
+          const storeInput = document.getElementById('login-store');
+          const passInput = document.getElementById('login-pass');
+          if (storeInput) storeInput.value = code;
+          if (passInput) {
+            passInput.value = '';
+            passInput.focus();
+          }
+        });
+      });
+
+      const form = document.getElementById('login-form');
+      if (form) {
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const storeCode = String(document.getElementById('login-store')?.value ?? '')
+            .trim()
+            .toUpperCase();
+          const pass = String(document.getElementById('login-pass')?.value ?? '').trim();
+          const account = getAllAccounts()[storeCode];
+
+          if (!account || account.pass !== pass) {
+            state.loginError = 'Conta ou senha inválida.';
+            renderApp();
+            return;
+          }
+
+          state.loginError = '';
+          state.store = storeCode;
+          state.quantities = loadStoreDraft(storeCode);
+          safeStorageSet(STORAGE_SESSION_KEY, { store: storeCode });
+          renderApp();
+        });
+      }
+    }
+
+    function bindOrderEvents() {
+      const searchInput = document.getElementById('search-input');
+      if (searchInput) {
+        searchInput.addEventListener('input', (event) => {
+          const pos = event.target.selectionStart;
+          state.search = event.target.value;
+          renderApp();
+          const restored = document.getElementById('search-input');
+          if (restored) {
+            restored.focus();
+            if (typeof pos === 'number') {
+              restored.setSelectionRange(pos, pos);
+            }
+          }
+        });
+      }
+
+      document.querySelectorAll('[data-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeCategory = btn.getAttribute('data-cat') || CATEGORIES[0];
+          state.onlySelected = false;
+          state.search = '';
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-step-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-step-id');
+          const delta = parseInt(btn.getAttribute('data-step-delta') || '0', 10);
+          if (id && delta) stepItemQuantity(id, delta);
+        });
+      });
+
+      document.querySelectorAll('[data-qty-input]').forEach((input) => {
+        input.addEventListener('change', (event) => {
+          const id = input.getAttribute('data-qty-input');
+          if (id) setItemQuantity(id, event.target.value);
+        });
+      });
+
+      document.getElementById('toggle-selected-btn')?.addEventListener('click', () => {
+        state.onlySelected = !state.onlySelected;
+        renderApp();
+      });
+
+      document.getElementById('open-a4-btn')?.addEventListener('click', () => {
+        state.a4PreviewSnapshot = null;
+        state.showA4Modal = true;
+        renderApp();
+      });
+
+      document.getElementById('close-a4-modal')?.addEventListener('click', () => {
+        state.showA4Modal = false;
+        state.a4PreviewSnapshot = null;
+        renderApp();
+      });
+
+      document.getElementById('toggle-a4-theme')?.addEventListener('click', () => {
+        state.a4Theme = state.a4Theme === 'light' ? 'dark' : 'light';
+        renderApp();
+      });
+
+      document.getElementById('download-a4-png')?.addEventListener('click', () => {
+        downloadA4Png(Boolean(state.a4PreviewSnapshot));
+      });
+
+      document.getElementById('print-a4-btn')?.addEventListener('click', () => {
+        triggerPrintA4(Boolean(state.a4PreviewSnapshot));
+      });
+
+      document.getElementById('share-a4-modal')?.addEventListener('click', () => {
+        openSendConfirmation(Boolean(state.a4PreviewSnapshot));
+      });
+
+      document.getElementById('share-a4-footer')?.addEventListener('click', () => {
+        openSendConfirmation(false);
+      });
+
+      document.getElementById('cancel-send-btn')?.addEventListener('click', () => {
+        state.showSendConfirm = false;
+        renderApp();
+      });
+
+      document.getElementById('confirm-send-btn')?.addEventListener('click', () => {
+        const fromSnap = state.pendingSendFromSnapshot;
+        state.showSendConfirm = false;
+        renderApp();
+        shareA4Png(fromSnap);
+      });
+
+      document.getElementById('open-clear-btn')?.addEventListener('click', () => {
+        state.showClearConfirm = true;
+        renderApp();
+      });
+
+      document.getElementById('cancel-clear-btn')?.addEventListener('click', () => {
+        state.showClearConfirm = false;
+        renderApp();
+      });
+
+      document.getElementById('confirm-clear-btn')?.addEventListener('click', clearCurrentOrder);
+
+      document.getElementById('open-history-btn')?.addEventListener('click', () => {
+        state.showHistoryModal = true;
+        renderApp();
+      });
+
+      document.getElementById('close-history-modal')?.addEventListener('click', () => {
+        state.showHistoryModal = false;
+        renderApp();
+      });
+
+      document.querySelectorAll('[data-history-a4]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-history-a4');
+          const entry = loadStoreHistory(state.store).find((item) => item.id === id);
+          if (!entry) return;
+          state.a4PreviewSnapshot = entry;
+          state.showHistoryModal = false;
+          state.showA4Modal = true;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-history-reload]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-history-reload');
+          const entry = loadStoreHistory(state.store).find((item) => item.id === id);
+          if (!entry) return;
+          state.quantities = { ...(entry.quantities || {}) };
+          saveStoreDraft();
+          state.showHistoryModal = false;
+          renderApp();
+          showToast('Pedido carregado para edição.');
+        });
+      });
+
+      document.getElementById('open-master-btn')?.addEventListener('click', () => {
+        if (!isMasterUser()) return;
+        state.showMasterModal = true;
+        renderApp();
+      });
+
+      document.getElementById('close-master-modal')?.addEventListener('click', () => {
+        state.showMasterModal = false;
+        renderApp();
+      });
+
+      document.querySelectorAll('[data-master-fill-user]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const code = btn.getAttribute('data-master-fill-user');
+          const accounts = getAllAccounts();
+          const codeInput = document.getElementById('master-user-code');
+          const nameInput = document.getElementById('master-user-name');
+          const passInput = document.getElementById('master-user-pass');
+          if (codeInput) codeInput.value = code || '';
+          if (nameInput) nameInput.value = accounts[code]?.name || code || '';
+          if (passInput) {
+            passInput.value = accounts[code]?.pass || '';
+            passInput.focus();
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-master-del-user]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const code = btn.getAttribute('data-master-del-user');
+          if (!code || code === MASTER_LOGIN) return;
+          const saved = safeStorageGet(STORAGE_ACCOUNTS_KEY, {});
+          if (saved && typeof saved === 'object') {
+            delete saved[code];
+            safeStorageSet(STORAGE_ACCOUNTS_KEY, saved);
+            renderApp();
+            showToast(`Usuário ${code} removido.`);
+          }
+        });
+      });
+
+      const userForm = document.getElementById('master-user-form');
+      if (userForm) {
+        userForm.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const code = String(document.getElementById('master-user-code')?.value ?? '').trim().toUpperCase();
+          const name = String(document.getElementById('master-user-name')?.value ?? '').trim().toUpperCase() || code;
+          const pass = String(document.getElementById('master-user-pass')?.value ?? '').trim();
+          if (!code || pass.length < 3) {
+            showToast('Informe o login e senha com 3+ caracteres.');
+            return;
+          }
+          const saved = safeStorageGet(STORAGE_ACCOUNTS_KEY, {});
+          const next = saved && typeof saved === 'object' ? { ...saved } : {};
+          next[code] = { pass, label: code, name };
+          safeStorageSet(STORAGE_ACCOUNTS_KEY, next);
+          renderApp();
+          showToast(`Usuário ${code} salvo.`);
+        });
+      }
+
+      const itemForm = document.getElementById('master-item-form');
+      if (itemForm) {
+        itemForm.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const category = String(document.getElementById('master-item-cat')?.value ?? '').trim();
+          const code = String(document.getElementById('master-item-code')?.value ?? '').trim().toUpperCase();
+          const name = String(document.getElementById('master-item-name')?.value ?? '').trim().toUpperCase();
+          if (!category || !code || !name) {
+            showToast('Preencha categoria, código e sabor.');
+            return;
+          }
+          const next = [...getExtraItems(), { category, code, name }];
+          safeStorageSet(STORAGE_EXTRA_ITEMS_KEY, next);
+          rebuildCatalog();
+          renderApp();
+          showToast(`Produto ${code} adicionado.`);
+        });
+      }
+
+      document.querySelectorAll('[data-master-del-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.getAttribute('data-master-del-item') || '-1', 10);
+          const extras = getExtraItems();
+          if (idx >= 0 && idx < extras.length) {
+            extras.splice(idx, 1);
+            safeStorageSet(STORAGE_EXTRA_ITEMS_KEY, extras);
+            rebuildCatalog();
+            renderApp();
+            showToast('Produto removido.');
+          }
+        });
+      });
+
+      document.getElementById('logout-btn')?.addEventListener('click', () => {
+        state.store = null;
+        state.showA4Modal = false;
+        state.a4PreviewSnapshot = null;
+        state.showHistoryModal = false;
+        state.showClearConfirm = false;
+        state.showSendConfirm = false;
+        state.showMasterModal = false;
+        safeStorageSet(STORAGE_SESSION_KEY, null);
+        renderApp();
+      });
+    }
+
+    function renderApp() {
+      const app = document.getElementById('app');
+      if (!app) return;
+
+      if (!state.store) {
+        app.innerHTML = renderLoginView();
+        bindLoginEvents();
+        return;
+      }
+
+      app.innerHTML = renderOrderView();
+      bindOrderEvents();
+      syncPrintRoot();
+    }
+
+    (function init() {
+      const session = safeStorageGet(STORAGE_SESSION_KEY, null);
+      if (session && session.store && getAllAccounts()[session.store]) {
+        state.store = session.store;
+        state.quantities = loadStoreDraft(session.store);
+      }
+      renderApp();
+    })();
+  </script>
+</body>
+</html>
